@@ -134,7 +134,7 @@ language sql stable security definer set search_path = public as $$
   select e.id, e.slug, e.plan, e.draft
   from public.events e
   where e.slug = p_slug and e.status = 'publie'
-    and (e.draft->>'date' is null or (e.draft->>'date')::date > now()::date - interval '12 months');
+    and (nullif(e.draft->>'date', '') is null or nullif(e.draft->>'date', '')::date > now()::date - interval '12 months');
 $$;
 revoke all on function public.public_event(text) from public;
 grant execute on function public.public_event(text) to anon, authenticated;
@@ -159,7 +159,7 @@ create policy "organisateur supprime ses photos" on storage.objects
 create or replace function public.purge_old_rsvps() returns void language sql security definer set search_path = public as $$
   delete from public.rsvps r using public.events e
   where r.event_id = e.id
-    and e.draft->>'date' is not null
-    and (e.draft->>'date')::date < now()::date - interval '12 months';
+    and nullif(e.draft->>'date', '') is not null
+    and nullif(e.draft->>'date', '')::date < now()::date - interval '12 months';
 $$;
 revoke all on function public.purge_old_rsvps() from public, anon, authenticated;
