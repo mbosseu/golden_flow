@@ -55,6 +55,7 @@ export type InvitationEvent = {
   moments: Moment[];
   gifts: { enabled: boolean; intro: string; methods: GiftMethod[] };
   whatsapp?: string; // numéro international sans +, ex. "221770000000"
+  rsvpEnabled?: boolean; // confirmations de présence (formule Premium) ; vrai par défaut
 };
 
 const demo: InvitationEvent = {
@@ -68,7 +69,8 @@ const demo: InvitationEvent = {
   city: "Dakar",
   welcome:
     "Après sept belles années, nous avons décidé de nous dire oui. Nous serions heureux de partager ce moment avec vous, entourés de ceux que nous aimons.",
-  photos: [],
+  coverPhoto: "/demo/mariage-cover.jpg",
+  photos: ["/demo/mariage-cover.jpg", "/demo/mariage-galerie.jpg"],
   moments: [
     {
       name: "Cérémonie religieuse",
@@ -106,7 +108,7 @@ const demo: InvitationEvent = {
 
 const demoBirthday: InvitationEvent = {
   slug: "fatou-30-ans",
-  template: "eclat",
+  template: "wax",
   accent: "terracotta",
   type: "Anniversaire",
   hosts: "Fatou fête ses 30 ans",
@@ -115,7 +117,8 @@ const demoBirthday: InvitationEvent = {
   timeZone: "Africa/Abidjan",
   city: "Abidjan",
   welcome: "Trente ans, ça se fête en grand ! Venez danser, rire et partager ce moment avec moi.",
-  photos: [],
+  coverPhoto: "/demo/anniversaire-cover.jpg",
+  photos: ["/demo/anniversaire-cover.jpg", "/demo/anniversaire-galerie.jpg"],
   moments: [
     {
       name: "Dîner et soirée",
@@ -131,7 +134,7 @@ const demoBirthday: InvitationEvent = {
 
 const demoBaptism: InvitationEvent = {
   slug: "bienvenue-moussa",
-  template: "eclat",
+  template: "epure",
   accent: "nuit",
   type: "Baptême",
   hosts: "Bienvenue Moussa",
@@ -140,7 +143,8 @@ const demoBaptism: InvitationEvent = {
   timeZone: "Africa/Dakar",
   city: "Thiès",
   welcome: "Notre famille s'agrandit ! Nous serions heureux de vous présenter notre fils et de célébrer ensemble.",
-  photos: [],
+  coverPhoto: "/demo/bapteme-cover.jpg",
+  photos: ["/demo/bapteme-cover.jpg", "/demo/bapteme-galerie.jpg"],
   moments: [
     { name: "Baptême", start: "2027-03-06T09:00:00+00:00", place: "Maison familiale", address: "Thiès, Sénégal" },
     {

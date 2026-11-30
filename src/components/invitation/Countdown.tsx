@@ -21,7 +21,7 @@ function parts(target: number, now: number) {
   };
 }
 
-export function Countdown({ date }: { date: string }) {
+export function Countdown({ date, tone = "sombre" }: { date: string; tone?: "sombre" | "clair" }) {
   const target = new Date(date).getTime();
   const now = useSyncExternalStore(subscribeClock, clockSnapshot, serverClock);
 
@@ -45,10 +45,14 @@ export function Countdown({ date }: { date: string }) {
       {cells.map(([n, label]) => (
         <div
           key={label}
-          className="w-16 rounded-xl border border-white/25 bg-white/10 py-2 backdrop-blur-sm sm:w-20"
+          className={`w-16 rounded-xl py-2 sm:w-20 ${
+            tone === "sombre" ? "border border-white/25 bg-white/10 backdrop-blur-sm" : "border border-black/10 bg-white"
+          }`}
         >
           <div className="font-serif text-2xl tabular-nums sm:text-3xl">{String(n).padStart(2, "0")}</div>
-          <div className="text-[11px] uppercase tracking-[0.18em] text-white/75">{label}</div>
+          <div className={`text-[11px] uppercase tracking-[0.18em] ${tone === "sombre" ? "text-white/75" : "text-muted"}`}>
+            {label}
+          </div>
         </div>
       ))}
     </div>

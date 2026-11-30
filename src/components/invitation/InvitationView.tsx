@@ -7,68 +7,104 @@ import { RsvpForm } from "./RsvpForm";
 import { CopyButton } from "./CopyButton";
 import { FloatingRsvp } from "./FloatingRsvp";
 import { Ornament, SectionTitle } from "./Ornament";
+import { THEMES, waxPattern, waxStrip } from "./templates";
 import { IconChat, IconChevronDown, IconClock, IconGift, IconPin, IconRoute, IconShirt } from "@/components/icons";
 
 const firstUpper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** La page d'invitation complète (modèle « Éclat »), utilisée par la page publique et par l'aperçu. */
+/** La page d'invitation complète (modèles Éclat, Wax, Épuré), utilisée par la page publique et par l'aperçu. */
 export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; preview?: boolean }) {
   const longDate = firstUpper(
     formatDate(ev.mainDate, ev.timeZone, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
   );
   const reception = ev.moments.find((m) => m.start === ev.mainDate) ?? ev.moments[0];
+  const rsvpOn = ev.rsvpEnabled !== false && !!reception;
+
+  const t = THEMES[ev.template] ?? THEMES.eclat;
+  const light = t.cover === "cadre-clair";
+  const strip = t.strip ? <div style={waxStrip} aria-hidden /> : null;
+
+  const titleBlock = (
+    <>
+      <p className={`text-xs uppercase tracking-[0.35em] sm:text-sm ${t.coverKicker}`}>{ev.invitationLine}</p>
+      <Ornament className="mt-5" />
+      <h1 className="mt-5 font-serif text-6xl leading-none break-words sm:text-8xl">
+        {ev.hosts.split("&").map((name, i, all) => (
+          <span key={i} className="block">
+            {name.trim()}
+            {i < all.length - 1 && <span className="my-1 block text-4xl italic text-gold sm:text-5xl">&amp;</span>}
+          </span>
+        ))}
+      </h1>
+      <p className={`mt-6 font-serif text-xl italic sm:text-2xl ${light ? "text-ink/80" : "text-white/90"}`}>{longDate}</p>
+      <p className={`mt-1 text-sm uppercase tracking-[0.25em] ${light ? "text-muted" : "text-white/75"}`}>{ev.city}</p>
+      <div className="mt-8">
+        <Countdown date={ev.mainDate} tone={t.countdown} />
+      </div>
+    </>
+  );
 
   return (
-    <main className="flex-1 overflow-x-hidden" style={accentStyle(ev.accent)}>
-      {/* 1. Couverture plein écran */}
-      <header className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-6 py-16 text-center text-white">
-        {ev.coverPhoto ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={ev.coverPhoto} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#7a5c25_0%,#2a2418_55%,#141310_100%)]" />
+    <main className={`flex-1 overflow-x-hidden ${t.page}`} style={accentStyle(ev.accent)}>
+      {/* 1. Couverture */}
+      <header
+        className={`relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-6 py-16 text-center ${t.coverText}`}
+      >
+        {t.cover === "photo-plein-ecran" && (
+          <>
+            {ev.coverPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={ev.coverPhoto} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#7a5c25_0%,#2a2418_55%,#141310_100%)]" />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/35 to-black/70" />
+            <div
+              className="absolute inset-0 opacity-[0.07]"
+              style={{ backgroundImage: "radial-gradient(circle at 1px 1px, #f3e7c0 1px, transparent 0)", backgroundSize: "22px 22px" }}
+              aria-hidden
+            />
+            <div className="relative z-10 flex flex-col items-center">{titleBlock}</div>
+          </>
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/35 to-black/70" />
-        <div
-          className="absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage: "radial-gradient(circle at 1px 1px, #f3e7c0 1px, transparent 0)",
-            backgroundSize: "22px 22px",
-          }}
-          aria-hidden
-        />
 
-        <div className="relative z-10 flex flex-col items-center">
-          <p className="text-xs uppercase tracking-[0.35em] text-gold-soft sm:text-sm">{ev.invitationLine}</p>
-          <Ornament className="mt-5" />
-          <h1 className="mt-5 font-serif text-6xl leading-none break-words sm:text-8xl">
-            {ev.hosts.split("&").map((name, i, all) => (
-              <span key={i} className="block">
-                {name.trim()}
-                {i < all.length - 1 && <span className="my-1 block text-4xl italic text-gold sm:text-5xl">&amp;</span>}
-              </span>
-            ))}
-          </h1>
-          <p className="mt-6 font-serif text-xl italic text-white/90 sm:text-2xl">{longDate}</p>
-          <p className="mt-1 text-sm uppercase tracking-[0.25em] text-white/75">{ev.city}</p>
-          <div className="mt-8">
-            <Countdown date={ev.mainDate} />
+        {t.cover === "motif-wax" && (
+          <>
+            <div className="absolute inset-0" style={waxPattern} aria-hidden />
+            <div className="relative z-10 flex w-full max-w-md flex-col items-center rounded-[2rem] bg-[#1c140c]/85 px-6 py-10 shadow-2xl ring-4 ring-gold/80 backdrop-blur-sm">
+              {ev.coverPhoto && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={ev.coverPhoto} alt="" className="mb-6 size-36 rounded-full object-cover ring-4 ring-[#f2c14e]" />
+              )}
+              {titleBlock}
+            </div>
+          </>
+        )}
+
+        {t.cover === "cadre-clair" && (
+          <div className="relative z-10 flex w-full max-w-md flex-col items-center">
+            {ev.coverPhoto && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={ev.coverPhoto} alt="" className="mb-8 aspect-[4/5] w-56 rounded-t-full object-cover shadow-xl sm:w-64" />
+            )}
+            {titleBlock}
           </div>
-        </div>
+        )}
 
         <a
           href="#accueil"
-          className="absolute bottom-6 z-10 flex flex-col items-center text-xs uppercase tracking-[0.2em] text-white/80"
+          className={`absolute bottom-6 z-10 flex flex-col items-center text-xs uppercase tracking-[0.2em] ${light ? "text-muted" : "text-white/80"}`}
         >
           Découvrir
           <IconChevronDown className="mt-1 size-6 animate-bounce" />
         </a>
       </header>
+      {strip}
 
       {/* 2. Mot d'accueil */}
       {ev.welcome && (
         <Reveal id="accueil" className="mx-auto max-w-xl px-6 py-20 text-center">
-          <p className="font-serif text-2xl italic leading-relaxed text-ink/90 sm:text-[1.7rem]">« {ev.welcome} »</p>
+          <p className={`text-2xl leading-relaxed text-ink/90 sm:text-[1.7rem] ${t.quote}`}>« {ev.welcome} »</p>
           <Ornament className="mt-8" />
           <p className="mt-4 font-serif text-lg text-gold-dark">{ev.hosts}</p>
         </Reveal>
@@ -76,7 +112,7 @@ export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; p
 
       {/* 3. Programme */}
       {ev.moments.length > 0 && (
-        <Reveal id={ev.welcome ? undefined : "accueil"} className="bg-white/70 px-5 py-20">
+        <Reveal id={ev.welcome ? undefined : "accueil"} className={`${t.altSection} px-5 py-20`}>
           <div className="mx-auto max-w-xl">
             <SectionTitle kicker="Le programme" title={ev.moments.length > 1 ? "Notre journée" : "Le rendez-vous"} />
             <ol className="relative space-y-5 before:absolute before:bottom-6 before:left-[19px] before:top-6 before:w-px before:bg-gold/40">
@@ -85,7 +121,7 @@ export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; p
                   <span className="absolute left-2.5 top-6 grid size-5 place-items-center rounded-full border-2 border-gold bg-cream">
                     <span className="size-1.5 rounded-full bg-gold" />
                   </span>
-                  <article className="rounded-2xl bg-cream p-5 shadow-sm ring-1 ring-black/5">
+                  <article className={`rounded-2xl p-5 ${t.card}`}>
                     <h3 className="font-serif text-2xl">{m.name}</h3>
                     <p className="mt-2 flex items-center gap-2 text-muted">
                       <IconClock />
@@ -138,8 +174,8 @@ export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; p
       </Reveal>
 
       {/* 5. Confirmation de présence */}
-      {reception && (
-        <Reveal id="rsvp" className="scroll-mt-4 bg-gold-soft/40 px-5 py-20">
+      {rsvpOn && reception && (
+        <Reveal id="rsvp" className={`scroll-mt-4 px-5 py-20 ${t.rsvpSection}`}>
           <div className="mx-auto max-w-md">
             <SectionTitle kicker="Votre réponse" title="Serez-vous des nôtres ?" />
             <RsvpForm
@@ -201,6 +237,7 @@ export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; p
         </Reveal>
       )}
 
+      {strip}
       {/* 8. Pied de page */}
       <footer
         className={`border-t border-black/5 bg-ink px-6 py-10 text-center text-sm text-white/70 ${
@@ -219,7 +256,7 @@ export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; p
         </a>
       </footer>
 
-      {reception && !preview && <FloatingRsvp slug={ev.slug} />}
+      {rsvpOn && !preview && <FloatingRsvp slug={ev.slug} />}
     </main>
   );
 }

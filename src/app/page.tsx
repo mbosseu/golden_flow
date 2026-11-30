@@ -132,8 +132,12 @@ export default function Home() {
                     className="group overflow-hidden rounded-3xl shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-xl"
                   >
                     <div
-                      className="flex h-56 flex-col items-center justify-center p-6 text-center text-white"
-                      style={{ background: `radial-gradient(ellipse at top, ${a.main} 0%, #2a2418 65%, #141310 100%)` }}
+                      className="flex h-56 flex-col items-center justify-center bg-cover bg-center p-6 text-center text-white"
+                      style={{
+                        backgroundImage: e.coverPhoto
+                          ? `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.55)), url(${e.coverPhoto})`
+                          : `radial-gradient(ellipse at top, ${a.main} 0%, #2a2418 65%, #141310 100%)`,
+                      }}
                     >
                       <p className="text-[10px] uppercase tracking-[0.3em]" style={{ color: a.soft }}>
                         {e.type}

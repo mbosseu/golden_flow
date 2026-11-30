@@ -401,8 +401,8 @@ export function StepGifts({ d, update }: StepProps) {
 // ---------- Étape 6 : style ----------
 const TEMPLATES = [
   { key: "eclat", name: "Éclat", desc: "Crème et doré, grandes photos", ready: true },
-  { key: "wax", name: "Wax", desc: "Motifs colorés, couleurs vives", ready: false },
-  { key: "epure", name: "Épuré", desc: "Blanc, aéré, une couleur", ready: false },
+  { key: "wax", name: "Wax", desc: "Motifs colorés, couleurs vives", ready: true },
+  { key: "epure", name: "Épuré", desc: "Blanc, aéré, une couleur", ready: true },
 ] as const;
 
 export function StepStyle({ d, update }: StepProps) {

@@ -10,6 +10,8 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
+  // Adresse publique du site (à définir sur Vercel) : sert aux images d'aperçu WhatsApp.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "Golden Flow — Vos invitations en un lien",
   description:
     "Créez la page d'invitation de votre événement : lieu, programme, tenue, confirmations et cadeaux.",

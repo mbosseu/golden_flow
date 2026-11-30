@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ev = getEvent(slug);
   if (!ev) return {};
   const date = formatDate(ev.mainDate, ev.timeZone, { day: "numeric", month: "long", year: "numeric" });
-  const title = `${ev.hosts} vous invitent`;
+  const title = `Invitation · ${ev.hosts}`;
   return {
     title,
     description: `${ev.type} · ${date} · ${ev.city}`,

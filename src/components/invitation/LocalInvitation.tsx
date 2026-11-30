@@ -24,7 +24,7 @@ function Inner({ slug }: { slug: string }) {
   const events = useEvents();
   const found = events.find((e) => e.slug === slug && e.status === "publie");
   if (!found) return <NotFound />;
-  return <InvitationView ev={draftToEvent({ ...emptyDraft(), ...found.draft }, slug)} />;
+  return <InvitationView ev={{ ...draftToEvent({ ...emptyDraft(), ...found.draft }, slug), rsvpEnabled: found.plan === "premium" }} />;
 }
 
 /** Pages publiées en mode démonstration : lues dans le navigateur (plus tard : Supabase, côté serveur). */
