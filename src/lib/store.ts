@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { emptyDraft, type Draft } from "./draft";
 import { supabaseBrowser, supabaseReady } from "./supabase";
+import { slugify } from "./slug";
 
 export type Plan = "essentiel" | "premium";
 export type EventStatus = "brouillon" | "publie";
@@ -219,18 +220,7 @@ export async function deleteEvent(id: string) {
   await supabaseBrowser().from("events").delete().eq("id", id);
 }
 
-export function slugify(s: string): string {
-  return (
-    s
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/&/g, " et ")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "invitation"
-  );
-}
+export { slugify };
 
 /**
  * Publication de DÉMONSTRATION (fonction Supabase publish_event_demo, sans paiement).
@@ -304,4 +294,40 @@ export async function signIn(email: string, suite: string): Promise<string | nul
 
 export async function signOut() {
   await supabaseBrowser().auth.signOut();
+}
+
+// ---------- paiement (SasPay, via les routes serveur /api/paiement) ----------
+
+async function authedPost<T>(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: T }> {
+  const { data } = await supabaseBrowser().auth.getSession();
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as T };
+}
+
+/**
+ * Lance le paiement d'une formule. Si SasPay n'est pas encore configuré sur le serveur,
+ * publie en mode démonstration (gratuit) et renvoie { published }.
+ */
+export async function startPayment(
+  eventId: string,
+  plan: Plan,
+): Promise<{ url: string } | { published: StoredEvent }> {
+  await flushDrafts();
+  const r = await authedPost<{ url?: string; mode?: string; error?: string }>("/api/paiement/creer", { eventId, plan });
+  if (r.ok && r.data.url) return { url: r.data.url };
+  if (r.ok && r.data.mode === "demo") return { published: await publishEvent(eventId, plan) };
+  throw new Error(r.data.error ?? "Le paiement n'a pas pu démarrer.");
+}
+
+export type PaymentCheck = { status: "paye"; eventId: string; slug: string } | { status: "en_attente" } | { status: "echec" };
+
+export async function checkPayment(paymentId: string): Promise<PaymentCheck> {
+  const r = await authedPost<PaymentCheck & { error?: string }>("/api/paiement/verifier", { paymentId });
+  if (!r.ok) return { status: "en_attente" };
+  if (r.data.status === "paye") await loadAll();
+  return r.data;
 }

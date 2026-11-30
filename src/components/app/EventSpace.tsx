@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { deleteEvent, publishEvent, removeRsvp, useEvents, useRsvps, type StoredRsvp } from "@/lib/store";
+import { deleteEvent, removeRsvp, startPayment, useEvents, useRsvps, type StoredRsvp } from "@/lib/store";
 import { STATUS_STYLE, summarize } from "@/lib/summary";
 import { AppShell } from "./AppShell";
 import { CopyLink, QrBlock, WhatsAppShare, shareMessage } from "./ShareTools";
@@ -213,10 +213,17 @@ export function EventSpace() {
               </p>
               <button
                 type="button"
-                onClick={() => void publishEvent(ev.id, "premium")}
+                onClick={async () => {
+                  try {
+                    const r = await startPayment(ev.id, "premium");
+                    if ("url" in r) window.location.assign(r.url);
+                  } catch (e) {
+                    alert((e as Error).message);
+                  }
+                }}
                 className="mt-5 rounded-full bg-gold px-7 py-3.5 font-semibold text-white"
               >
-                Passer en Premium · +10 € (démo)
+                Passer en Premium · +6 000 FCFA
               </button>
             </div>
           ) : (

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { draftToEvent, emptyDraft, stepErrors } from "@/lib/draft";
-import { getStoredEvent, publishEvent, type Plan } from "@/lib/store";
+import { getStoredEvent, startPayment, type Plan } from "@/lib/store";
 import { InvitationView } from "@/components/invitation/InvitationView";
 import { PLANS } from "@/lib/plans";
 
@@ -54,15 +54,18 @@ export function Preview() {
   const ev = draftToEvent(draft, `apercu-${stored.id}`);
 
   async function pay(plan: Plan) {
-    // TODO (phase 3) : ouvrir Stripe Checkout ; la publication se fera à la confirmation du paiement.
     setPaying(plan);
     setPayError("");
     try {
-      const published = await publishEvent(stored!.id, plan);
-      router.push(`/tableau-de-bord/evenement?id=${published.id}&succes=1`);
-    } catch {
+      const r = await startPayment(stored!.id, plan);
+      if ("url" in r) {
+        window.location.assign(r.url); // page de paiement SasPay (Wave, Orange Money, MTN, carte)
+        return;
+      }
+      router.push(`/tableau-de-bord/evenement?id=${r.published.id}&succes=1`);
+    } catch (e) {
       setPaying(null);
-      setPayError("La publication a échoué. Vérifiez votre connexion et réessayez.");
+      setPayError((e as Error).message || "Le paiement n'a pas pu démarrer. Réessayez.");
     }
   }
 
@@ -144,7 +147,7 @@ export function Preview() {
                     onClick={() => pay(p.key)}
                     className="mt-4 w-full rounded-full bg-gold py-3 text-sm font-semibold text-white transition hover:bg-gold-dark disabled:opacity-60"
                   >
-                    {paying === p.key ? "Publication…" : "Payer et publier"}
+                    {paying === p.key ? "Redirection…" : "Payer et publier"}
                   </button>
                 </div>
               ))}
@@ -155,8 +158,8 @@ export function Preview() {
               </p>
             )}
             <p className="mt-4 rounded-xl bg-gold-soft/50 p-3 text-center text-xs text-ink/80">
-              <strong>Mode démonstration</strong> : aucun paiement n&apos;est demandé. Le paiement par carte (Stripe) sera branché à
-              la phase 3.
+              Paiement sécurisé par SasPay : Wave, Orange Money, MTN ou carte bancaire. Votre page est publiée dès que le
+              paiement est confirmé.
             </p>
           </div>
         </div>
