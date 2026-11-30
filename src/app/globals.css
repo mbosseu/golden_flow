@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* Golden Flow — identité visuelle (cahier des charges §10.1) */
+@theme {
+  --color-gold: #c9a227;
+  --color-gold-dark: #a8851a;
+  --color-gold-soft: #f3e7c0;
+  --color-cream: #fbf7ef;
+  --color-ink: #1c1b19;
+  --color-muted: #6b6760;
+  --color-ok: #2e7d4f;
+  --color-danger: #b3261e;
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Apparition douce des sections au défilement */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
