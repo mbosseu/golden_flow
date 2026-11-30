@@ -2,23 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { signOut, useSession } from "@/lib/store";
+import { RequireSession } from "./RequireSession";
 
-/** Cadre des écrans organisateur : barre du haut + redirection vers la connexion si besoin. */
-export function AppShell({ children }: { children: ReactNode }) {
+function Shell({ children }: { children: ReactNode }) {
   const session = useSession();
   const router = useRouter();
-
-  useEffect(() => {
-    if (session === null) {
-      const suite = window.location.pathname + window.location.search;
-      router.replace(`/connexion?suite=${encodeURIComponent(suite)}`);
-    }
-  }, [session, router]);
-
-  if (!session) return <div className="min-h-[100svh] bg-cream" />;
-
   return (
     <div className="flex min-h-[100svh] flex-col bg-cream">
       <header className="sticky top-0 z-30 border-b border-black/5 bg-cream/90 backdrop-blur">
@@ -27,11 +17,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             Golden Flow
           </Link>
           <div className="flex items-center gap-3 text-sm">
-            <span className="hidden max-w-[16rem] truncate text-muted sm:inline">{session.email}</span>
+            <span className="hidden max-w-[16rem] truncate text-muted sm:inline">{session?.email}</span>
             <button
               type="button"
-              onClick={() => {
-                signOut();
+              onClick={async () => {
+                await signOut();
                 router.push("/");
               }}
               className="rounded-full border border-black/10 bg-white px-3 py-1.5 font-medium"
@@ -43,5 +33,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <div className="mx-auto w-full max-w-3xl flex-1 px-5 pb-16 pt-8">{children}</div>
     </div>
+  );
+}
+
+/** Cadre des écrans organisateur : barre du haut + connexion obligatoire. */
+export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <RequireSession>
+      <Shell>{children}</Shell>
+    </RequireSession>
   );
 }

@@ -9,7 +9,7 @@ export function summarize(ev: StoredEvent, rsvps: StoredRsvp[]) {
   const start = d.date ? zonedToIso(d.date, d.time, d.timeZone) : null;
   const ended = start ? new Date(start).getTime() + 24 * 3_600_000 < Date.now() : false;
   const status: DisplayStatus = ev.status !== "publie" ? "Brouillon" : ended ? "Terminé" : "Publié";
-  const mine = ev.slug ? rsvps.filter((r) => r.slug === ev.slug) : [];
+  const mine = rsvps.filter((r) => r.eventId === ev.id);
   const yes = mine.filter((r) => r.attending);
   return {
     title: d.hosts.trim() || "Événement sans titre",

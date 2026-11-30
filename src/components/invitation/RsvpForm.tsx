@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { IconCalendar, IconCheck } from "@/components/icons";
-import { upsertRsvp } from "@/lib/store";
+import { addRsvp } from "@/lib/store";
 import { clearRsvp, saveRsvp, useSavedRsvp } from "./rsvp-store";
 
-type Answer = { attending: boolean; name: string; phone: string; guests: number; message: string; rsvpId?: string };
+type Answer = { attending: boolean; name: string; phone: string; guests: number; message: string };
 
 function parse(raw: string | null | undefined): Answer | null {
   if (!raw) return null;
@@ -40,11 +40,13 @@ function icsHref(title: string, startIso: string, place: string) {
 
 export function RsvpForm({
   slug,
+  eventId,
   calendarTitle,
   calendarStart,
   calendarPlace,
 }: {
   slug: string;
+  eventId?: string; // absent pour les exemples : la réponse reste alors sur l'appareil
   calendarTitle: string;
   calendarStart: string;
   calendarPlace: string;
@@ -52,10 +54,10 @@ export function RsvpForm({
   const [attending, setAttending] = useState<boolean | null>(null);
   const [guests, setGuests] = useState(1);
   const [error, setError] = useState("");
-  const [previousId, setPreviousId] = useState<string | undefined>();
+  const [sending, setSending] = useState(false);
   const sent = parse(useSavedRsvp(slug));
 
-  function submit(e: React.FormEvent<HTMLFormElement>) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const name = String(f.get("name") ?? "").trim();
@@ -68,9 +70,18 @@ export function RsvpForm({
       guests: attending ? guests : 0,
       message: String(f.get("message") ?? "").trim(),
     };
-    // TODO (phase 3) : cette ligne enregistrera la réponse dans Supabase (table confirmations).
-    const rsvpId = upsertRsvp({ ...answer, id: previousId, slug });
-    saveRsvp(slug, { ...answer, rsvpId });
+    if (eventId) {
+      setSending(true);
+      try {
+        await addRsvp({ ...answer, eventId });
+      } catch {
+        setSending(false);
+        return setError("L'envoi a échoué. Vérifiez votre connexion et réessayez.");
+      }
+      setSending(false);
+    }
+    // On garde aussi la réponse sur l'appareil, pour afficher « Merci » au prochain passage.
+    saveRsvp(slug, answer);
   }
 
   if (sent) {
@@ -94,17 +105,20 @@ export function RsvpForm({
             <IconCalendar /> Ajouter à mon agenda
           </a>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            setPreviousId(sent.rsvpId);
-            setAttending(null);
-            clearRsvp(slug);
-          }}
-          className="mt-4 block w-full text-sm text-muted underline underline-offset-4"
-        >
-          Modifier ma réponse
-        </button>
+        {eventId ? (
+          <p className="mt-4 text-xs text-muted">Pour changer votre réponse, contactez les organisateurs.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setAttending(null);
+              clearRsvp(slug);
+            }}
+            className="mt-4 block w-full text-sm text-muted underline underline-offset-4"
+          >
+            Modifier ma réponse
+          </button>
+        )}
       </div>
     );
   }
@@ -200,9 +214,10 @@ export function RsvpForm({
 
       <button
         type="submit"
-        className="mt-6 w-full rounded-full bg-gold py-4 text-base font-semibold text-white shadow-lg shadow-gold/30 transition hover:bg-gold-dark"
+        disabled={sending}
+        className="mt-6 w-full rounded-full bg-gold py-4 text-base font-semibold text-white shadow-lg shadow-gold/30 transition hover:bg-gold-dark disabled:opacity-60"
       >
-        Envoyer ma réponse
+        {sending ? "Envoi…" : "Envoyer ma réponse"}
       </button>
     </form>
   );

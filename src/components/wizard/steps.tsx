@@ -14,9 +14,10 @@ import {
   type DraftMoment,
 } from "@/lib/draft";
 import { shrinkPhoto } from "@/lib/image";
+import { uploadPhoto } from "@/lib/store";
 import { Field, GhostButton, StepHeader, TextArea, TextInput, Toggle } from "./fields";
 
-export type StepProps = { d: Draft; update: (patch: Partial<Draft>) => void };
+export type StepProps = { d: Draft; update: (patch: Partial<Draft>) => void; eventId: string };
 
 const MAX_PHOTOS = 6;
 
@@ -220,7 +221,7 @@ export function StepProgram({ d, update }: StepProps) {
 }
 
 // ---------- Étape 4 : photos ----------
-export function StepPhotos({ d, update }: StepProps) {
+export function StepPhotos({ d, update, eventId }: StepProps) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -235,11 +236,15 @@ export function StepPhotos({ d, update }: StepProps) {
     setBusy(true);
     try {
       const added = [];
-      for (const f of chosen) added.push({ id: uid(), dataUrl: await shrinkPhoto(f) });
+      // Chaque photo est réduite puis envoyée dans Supabase Storage ; on garde son adresse.
+      for (const f of chosen) {
+        const id = uid();
+        added.push({ id, dataUrl: await uploadPhoto(eventId, id, await shrinkPhoto(f)) });
+      }
       const photos = [...d.photos, ...added];
       update({ photos, coverId: d.coverId ?? photos[0]?.id ?? null });
     } catch {
-      setError("Une photo n'a pas pu être lue. Essayez une photo JPEG ou PNG.");
+      setError("Une photo n'a pas pu être envoyée. Vérifiez votre connexion, ou essayez une photo JPEG ou PNG.");
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
@@ -269,7 +274,7 @@ export function StepPhotos({ d, update }: StepProps) {
           <span className="text-3xl" aria-hidden>
             +
           </span>
-          <span className="mt-1 font-medium">{busy ? "Préparation des photos…" : "Ajouter des photos"}</span>
+          <span className="mt-1 font-medium">{busy ? "Envoi des photos…" : "Ajouter des photos"}</span>
           <span className="mt-1 text-xs text-muted">
             {d.photos.length}/{MAX_PHOTOS}
           </span>

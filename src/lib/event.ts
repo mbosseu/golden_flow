@@ -40,6 +40,7 @@ export type GiftMethod = {
 };
 
 export type InvitationEvent = {
+  id?: string; // identifiant Supabase (absent pour les exemples intégrés)
   slug: string;
   template: "eclat" | "wax" | "epure";
   accent?: AccentKey; // couleur principale choisie (défaut : or)

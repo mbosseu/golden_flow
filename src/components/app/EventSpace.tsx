@@ -213,7 +213,7 @@ export function EventSpace() {
               </p>
               <button
                 type="button"
-                onClick={() => publishEvent(ev.id, "premium")}
+                onClick={() => void publishEvent(ev.id, "premium")}
                 className="mt-5 rounded-full bg-gold px-7 py-3.5 font-semibold text-white"
               >
                 Passer en Premium · +10 € (démo)

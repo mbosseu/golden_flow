@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { draftToEvent, emptyDraft, stepErrors } from "@/lib/draft";
-import { getStoredEvent, publishEvent, useSession, type Plan } from "@/lib/store";
+import { getStoredEvent, publishEvent, type Plan } from "@/lib/store";
 import { InvitationView } from "@/components/invitation/InvitationView";
 import { PLANS } from "@/lib/plans";
 
@@ -17,13 +17,13 @@ export function Preview() {
   });
   const [showPlans, setShowPlans] = useState(false);
   const [paying, setPaying] = useState<Plan | null>(null);
-  const session = useSession();
+  const [payError, setPayError] = useState("");
 
   if (!stored) {
     return (
       <div className="flex min-h-[100svh] flex-col items-center justify-center bg-cream px-6 text-center">
         <p className="font-serif text-3xl">Aperçu introuvable</p>
-        <p className="mt-3 text-muted">Cet événement n&apos;existe pas sur cet appareil.</p>
+        <p className="mt-3 text-muted">Cet événement n&apos;existe pas, ou il appartient à un autre compte.</p>
         <Link href="/tableau-de-bord" className="mt-8 rounded-full bg-gold px-7 py-4 font-semibold text-white">
           Mes événements
         </Link>
@@ -53,18 +53,17 @@ export function Preview() {
 
   const ev = draftToEvent(draft, `apercu-${stored.id}`);
 
-  function pay(plan: Plan) {
-    if (!session) {
-      // Il faut un compte pour publier : on revient ici après la connexion.
-      router.push(`/connexion?suite=${encodeURIComponent(`/creer/apercu?id=${stored!.id}`)}`);
-      return;
-    }
+  async function pay(plan: Plan) {
     // TODO (phase 3) : ouvrir Stripe Checkout ; la publication se fera à la confirmation du paiement.
     setPaying(plan);
-    setTimeout(() => {
-      const published = publishEvent(stored!.id, plan);
-      if (published) router.push(`/tableau-de-bord/evenement?id=${published.id}&succes=1`);
-    }, 900);
+    setPayError("");
+    try {
+      const published = await publishEvent(stored!.id, plan);
+      router.push(`/tableau-de-bord/evenement?id=${published.id}&succes=1`);
+    } catch {
+      setPaying(null);
+      setPayError("La publication a échoué. Vérifiez votre connexion et réessayez.");
+    }
   }
 
   return (
@@ -150,6 +149,11 @@ export function Preview() {
                 </div>
               ))}
             </div>
+            {payError && (
+              <p className="mt-4 text-center text-sm text-danger" role="alert">
+                {payError}
+              </p>
+            )}
             <p className="mt-4 rounded-xl bg-gold-soft/50 p-3 text-center text-xs text-ink/80">
               <strong>Mode démonstration</strong> : aucun paiement n&apos;est demandé. Le paiement par carte (Stripe) sera branché à
               la phase 3.

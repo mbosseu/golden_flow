@@ -1,14 +1,16 @@
 "use client";
 
-// Couche de données LOCALE (navigateur) — remplace Supabase tant que les comptes ne sont pas créés.
-// Toutes les pages passent par ces fonctions : pour brancher Supabase, on ne modifiera que ce fichier.
-// Limite : les données restent dans le navigateur où elles ont été saisies.
+// Couche de données : Supabase (comptes, événements, réponses, photos).
+// Les écrans lisent un cache local mis à jour en direct ; les modifications partent vers Supabase
+// en arrière-plan. Les autres fichiers n'appellent que les fonctions exportées ici.
 
 import { useSyncExternalStore } from "react";
 import { emptyDraft, type Draft } from "./draft";
+import { supabaseBrowser, supabaseReady } from "./supabase";
 
 export type Plan = "essentiel" | "premium";
 export type EventStatus = "brouillon" | "publie";
+export type SaveState = "ok" | "saving" | "error";
 
 export type StoredEvent = {
   id: string;
@@ -23,6 +25,7 @@ export type StoredEvent = {
 
 export type StoredRsvp = {
   id: string;
+  eventId: string;
   slug: string;
   attending: boolean;
   name: string;
@@ -32,113 +35,137 @@ export type StoredRsvp = {
   createdAt: string;
 };
 
-export type Session = { email: string };
+export type Session = { email: string; userId: string };
 
-const K_EVENTS = "gf-events-v1";
-const K_RSVPS = "gf-rsvps-v1";
-const K_SESSION = "gf-session-v1";
-const K_OLD_DRAFT = "gf-draft-v1";
-const CHANGE = "gf-store-change";
+type State = {
+  ready: boolean; // première lecture terminée
+  session: Session | null | undefined; // undefined = pas encore connu
+  events: StoredEvent[];
+  rsvps: StoredRsvp[];
+  save: SaveState;
+};
 
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+let state: State = { ready: false, session: undefined, events: [], rsvps: [], save: "ok" };
+const SERVER_STATE: State = { ready: false, session: undefined, events: [], rsvps: [], save: "ok" };
+const listeners = new Set<() => void>();
 
-// ---------- lecture / écriture brutes ----------
-
-function readRaw(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
 }
-
-function write(key: string, value: unknown): boolean {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    window.dispatchEvent(new Event(CHANGE));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parse<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function migrateOldDraft() {
-  const old = readRaw(K_OLD_DRAFT);
-  if (!old || readRaw(K_EVENTS)) return;
-  const draft = { ...emptyDraft(), ...parse<Partial<Draft>>(old, {}) };
-  const now = new Date().toISOString();
-  write(K_EVENTS, [{ id: uid(), slug: null, status: "brouillon", plan: null, draft, createdAt: now, updatedAt: now, publishedAt: null }]);
-  try {
-    localStorage.removeItem(K_OLD_DRAFT);
-  } catch {}
-}
-
-export function allEvents(): StoredEvent[] {
-  migrateOldDraft();
-  return parse<StoredEvent[]>(readRaw(K_EVENTS), []);
-}
-
-function saveEvents(list: StoredEvent[]) {
-  return write(K_EVENTS, list);
-}
-
-// ---------- abonnement (mise à jour automatique des écrans) ----------
 
 function subscribe(cb: () => void) {
-  window.addEventListener(CHANGE, cb);
-  window.addEventListener("storage", cb);
-  return () => {
-    window.removeEventListener(CHANGE, cb);
-    window.removeEventListener("storage", cb);
+  init();
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+// ---------- conversion lignes Supabase → objets de l'application ----------
+
+type EventRow = {
+  id: string;
+  slug: string | null;
+  status: EventStatus;
+  plan: Plan | null;
+  draft: Partial<Draft> | null;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+};
+type RsvpRow = {
+  id: string;
+  event_id: string;
+  attending: boolean;
+  name: string;
+  phone: string;
+  guests: number;
+  message: string;
+  created_at: string;
+};
+
+const toEvent = (r: EventRow): StoredEvent => ({
+  id: r.id,
+  slug: r.slug,
+  status: r.status,
+  plan: r.plan,
+  draft: { ...emptyDraft(), ...(r.draft ?? {}) },
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  publishedAt: r.published_at,
+});
+
+function toRsvp(r: RsvpRow, events: StoredEvent[]): StoredRsvp {
+  return {
+    id: r.id,
+    eventId: r.event_id,
+    slug: events.find((e) => e.id === r.event_id)?.slug ?? "",
+    attending: r.attending,
+    name: r.name,
+    phone: r.phone,
+    guests: r.guests,
+    message: r.message,
+    createdAt: r.created_at,
   };
 }
 
-const cache = new Map<string, { raw: string | null; value: unknown }>();
-function cached<T>(key: string, fallback: T): T {
-  const raw = readRaw(key);
-  const hit = cache.get(key);
-  if (hit && hit.raw === raw) return hit.value as T;
-  const value = parse<T>(raw, fallback);
-  cache.set(key, { raw, value });
-  return value;
+// ---------- démarrage : session + chargement des données ----------
+
+let started = false;
+function init() {
+  if (started || typeof window === "undefined") return;
+  started = true;
+  if (!supabaseReady) {
+    set({ ready: true, session: null });
+    return;
+  }
+  const sb = supabaseBrowser();
+  sb.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
+  sb.auth.onAuthStateChange((_event, s) => applySession(s?.user ?? null));
 }
 
-const EMPTY: never[] = [];
-
-// Reprise de l'ancien brouillon unique (avant le multi-événements), une seule fois au chargement.
-if (typeof window !== "undefined") migrateOldDraft();
-
-export function useEvents(): StoredEvent[] {
-  return useSyncExternalStore(subscribe, () => cached<StoredEvent[]>(K_EVENTS, EMPTY), () => EMPTY);
+let loadedFor: string | null = null;
+function applySession(user: { id: string; email?: string } | null) {
+  if (!user) {
+    loadedFor = null;
+    set({ session: null, events: [], rsvps: [], ready: true });
+    return;
+  }
+  if (state.session?.userId !== user.id) set({ session: { userId: user.id, email: user.email ?? "" } });
+  if (loadedFor !== user.id) {
+    loadedFor = user.id;
+    void loadAll();
+  }
 }
 
-export function useRsvps(): StoredRsvp[] {
-  return useSyncExternalStore(subscribe, () => cached<StoredRsvp[]>(K_RSVPS, EMPTY), () => EMPTY);
+export async function loadAll() {
+  const sb = supabaseBrowser();
+  const [ev, rs] = await Promise.all([
+    sb.from("events").select("*").order("created_at", { ascending: false }),
+    sb.from("rsvps").select("*").order("created_at", { ascending: false }),
+  ]);
+  const events = ((ev.data ?? []) as EventRow[]).map(toEvent);
+  const rsvps = ((rs.data ?? []) as RsvpRow[]).map((r) => toRsvp(r, events));
+  set({ events, rsvps, ready: true, save: ev.error || rs.error ? "error" : state.save });
 }
 
-export function useSession(): Session | null | undefined {
-  return useSyncExternalStore(
-    subscribe,
-    () => cached<Session | null>(K_SESSION, null),
-    () => undefined,
-  );
-}
+// ---------- abonnements pour les écrans ----------
+
+export const useStoreReady = () => useSyncExternalStore(subscribe, () => state.ready, () => false);
+export const useSession = () => useSyncExternalStore(subscribe, () => state.session, () => SERVER_STATE.session);
+export const useEvents = () => useSyncExternalStore(subscribe, () => state.events, () => SERVER_STATE.events);
+export const useRsvps = () => useSyncExternalStore(subscribe, () => state.rsvps, () => SERVER_STATE.rsvps);
+export const useSaveState = () => useSyncExternalStore(subscribe, () => state.save, () => SERVER_STATE.save);
 
 // ---------- événements ----------
+
+export function getStoredEvent(id: string): StoredEvent | undefined {
+  return state.events.find((e) => e.id === id);
+}
 
 export function createEvent(): StoredEvent {
   const now = new Date().toISOString();
   const ev: StoredEvent = {
-    id: uid(),
+    id: crypto.randomUUID(),
     slug: null,
     status: "brouillon",
     plan: null,
@@ -147,25 +174,49 @@ export function createEvent(): StoredEvent {
     updatedAt: now,
     publishedAt: null,
   };
-  saveEvents([ev, ...allEvents()]);
+  set({ events: [ev, ...state.events] });
+  void supabaseBrowser()
+    .from("events")
+    .insert({ id: ev.id, draft: ev.draft })
+    .then(({ error }) => error && set({ save: "error" }));
   return ev;
 }
 
-export function getStoredEvent(id: string): StoredEvent | undefined {
-  return allEvents().find((e) => e.id === id);
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const pending = new Map<string, Draft>();
+
+async function pushDraft(id: string) {
+  const draft = pending.get(id);
+  if (!draft) return;
+  pending.delete(id);
+  timers.delete(id);
+  const { error } = await supabaseBrowser().from("events").update({ draft }).eq("id", id);
+  set({ save: error ? "error" : pending.size ? "saving" : "ok" });
 }
 
-/** Renvoie false si la sauvegarde a échoué (mémoire du navigateur pleine). */
+/** Met à jour l'écran tout de suite, envoie à Supabase 0,6 s après la dernière frappe. */
 export function saveEventDraft(id: string, draft: Draft): boolean {
-  const list = allEvents();
-  const i = list.findIndex((e) => e.id === id);
-  if (i < 0) return false;
-  list[i] = { ...list[i], draft, updatedAt: new Date().toISOString() };
-  return saveEvents(list);
+  set({
+    events: state.events.map((e) => (e.id === id ? { ...e, draft, updatedAt: new Date().toISOString() } : e)),
+    save: "saving",
+  });
+  pending.set(id, draft);
+  clearTimeout(timers.get(id));
+  timers.set(id, setTimeout(() => void pushDraft(id), 600));
+  return true;
 }
 
-export function deleteEvent(id: string) {
-  saveEvents(allEvents().filter((e) => e.id !== id));
+/** Envoie immédiatement les modifications en attente (avant une publication par exemple). */
+export async function flushDrafts() {
+  for (const id of [...pending.keys()]) {
+    clearTimeout(timers.get(id));
+    await pushDraft(id);
+  }
+}
+
+export async function deleteEvent(id: string) {
+  set({ events: state.events.filter((e) => e.id !== id), rsvps: state.rsvps.filter((r) => r.eventId !== id) });
+  await supabaseBrowser().from("events").delete().eq("id", id);
 }
 
 export function slugify(s: string): string {
@@ -181,56 +232,76 @@ export function slugify(s: string): string {
   );
 }
 
-const RESERVED = new Set(["awa-et-karim", "fatou-30-ans", "bienvenue-moussa", "apercu", "creer", "admin"]);
-
-/** Publication de DÉMONSTRATION : marque l'événement comme payé et lui donne son adresse. */
-export function publishEvent(id: string, plan: Plan): StoredEvent | undefined {
-  const list = allEvents();
-  const i = list.findIndex((e) => e.id === id);
-  if (i < 0) return undefined;
-  let slug = list[i].slug;
-  if (!slug) {
-    const base = slugify(list[i].draft.hosts);
-    slug = base;
-    let n = 2;
-    while (RESERVED.has(slug) || list.some((e) => e.slug === slug && e.id !== id)) slug = `${base}-${n++}`;
-  }
+/**
+ * Publication de DÉMONSTRATION (fonction Supabase publish_event_demo, sans paiement).
+ * TODO (phase 3) : remplacer par Stripe Checkout ; la publication se fera dans le webhook.
+ */
+export async function publishEvent(id: string, plan: Plan): Promise<StoredEvent> {
+  await flushDrafts();
+  const ev = getStoredEvent(id);
+  if (!ev) throw new Error("Événement introuvable");
+  const { data, error } = await supabaseBrowser().rpc("publish_event_demo", {
+    p_event: id,
+    p_plan: plan,
+    p_slug: slugify(ev.draft.hosts),
+  });
+  if (error) throw new Error(error.message);
   const now = new Date().toISOString();
-  list[i] = { ...list[i], slug, plan, status: "publie", publishedAt: list[i].publishedAt ?? now, updatedAt: now };
-  saveEvents(list);
-  return list[i];
+  const updated: StoredEvent = { ...ev, slug: data as string, plan, status: "publie", publishedAt: ev.publishedAt ?? now };
+  set({ events: state.events.map((e) => (e.id === id ? updated : e)) });
+  return updated;
 }
 
-export function findEventBySlug(slug: string): StoredEvent | undefined {
-  return allEvents().find((e) => e.slug === slug && e.status === "publie");
+// ---------- photos (Supabase Storage, dossier de l'organisateur) ----------
+
+export async function uploadPhoto(eventId: string, photoId: string, dataUrl: string): Promise<string> {
+  const sb = supabaseBrowser();
+  const userId = state.session?.userId;
+  if (!userId) throw new Error("Non connecté");
+  const blob = await (await fetch(dataUrl)).blob();
+  const path = `${userId}/${eventId}/${photoId}.jpg`;
+  const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+  if (error) throw new Error(error.message);
+  return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
 }
 
 // ---------- confirmations de présence ----------
 
-export function upsertRsvp(r: Omit<StoredRsvp, "id" | "createdAt"> & { id?: string }): string {
-  const list = parse<StoredRsvp[]>(readRaw(K_RSVPS), []);
-  const id = r.id ?? uid();
-  const existing = list.findIndex((x) => x.id === id);
-  const row: StoredRsvp = { ...r, id, createdAt: existing >= 0 ? list[existing].createdAt : new Date().toISOString() };
-  if (existing >= 0) list[existing] = row;
-  else list.unshift(row);
-  write(K_RSVPS, list);
-  return id;
+/** Réponse d'un invité (sans compte). Autorisée par Supabase seulement sur une page Premium publiée. */
+export async function addRsvp(r: {
+  eventId: string;
+  attending: boolean;
+  name: string;
+  phone: string;
+  guests: number;
+  message: string;
+}): Promise<void> {
+  const { error } = await supabaseBrowser().from("rsvps").insert({
+    event_id: r.eventId,
+    attending: r.attending,
+    name: r.name,
+    phone: r.phone,
+    guests: r.attending ? r.guests : 0,
+    message: r.message,
+  });
+  if (error) throw new Error(error.message);
 }
 
-export function removeRsvp(id: string) {
-  write(K_RSVPS, parse<StoredRsvp[]>(readRaw(K_RSVPS), []).filter((x) => x.id !== id));
+export async function removeRsvp(id: string) {
+  set({ rsvps: state.rsvps.filter((r) => r.id !== id) });
+  await supabaseBrowser().from("rsvps").delete().eq("id", id);
 }
 
-// ---------- session (connexion de démonstration) ----------
+// ---------- connexion par lien e-mail ----------
 
-export function signIn(email: string) {
-  write(K_SESSION, { email: email.trim().toLowerCase() });
+export async function signIn(email: string, suite: string): Promise<string | null> {
+  const { error } = await supabaseBrowser().auth.signInWithOtp({
+    email: email.trim().toLowerCase(),
+    options: { emailRedirectTo: `${window.location.origin}/connexion?suite=${encodeURIComponent(suite)}` },
+  });
+  return error ? error.message : null;
 }
 
-export function signOut() {
-  try {
-    localStorage.removeItem(K_SESSION);
-    window.dispatchEvent(new Event(CHANGE));
-  } catch {}
+export async function signOut() {
+  await supabaseBrowser().auth.signOut();
 }

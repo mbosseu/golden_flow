@@ -180,6 +180,7 @@ export function InvitationView({ ev, preview = false }: { ev: InvitationEvent; p
             <SectionTitle kicker="Votre réponse" title="Serez-vous des nôtres ?" />
             <RsvpForm
               slug={ev.slug}
+              eventId={ev.id}
               calendarTitle={`${ev.type} — ${ev.hosts}`}
               calendarStart={reception.start}
               calendarPlace={reception.address || reception.place}

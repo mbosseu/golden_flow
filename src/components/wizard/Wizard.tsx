@@ -4,17 +4,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { emptyDraft, stepErrors, uid, type Draft } from "@/lib/draft";
-import { createEvent, getStoredEvent, saveEventDraft } from "@/lib/store";
+import { createEvent, getStoredEvent, saveEventDraft, useSaveState } from "@/lib/store";
 import { StepEssentials, StepGifts, StepPhotos, StepProgram, StepStyle, StepType } from "./steps";
+
+// Évite de créer deux événements quand React exécute l'initialisation deux fois (mode développement).
+let createdThisLoad: string | null = null;
 
 /** Ouvre l'événement demandé (?id=…) ou en crée un nouveau. */
 function openEvent(): { id: string; draft: Draft; published: boolean; slug: string | null } {
   const params = new URLSearchParams(window.location.search);
-  const id = params.get("id");
+  const id = params.get("id") ?? createdThisLoad;
   const found = id ? getStoredEvent(id) : undefined;
   if (found)
     return { id: found.id, draft: { ...emptyDraft(), ...found.draft }, published: found.status === "publie", slug: found.slug };
   const created = createEvent();
+  createdThisLoad = created.id;
   window.history.replaceState(null, "", `/creer?id=${created.id}`);
   return { id: created.id, draft: created.draft, published: false, slug: null };
 }
@@ -35,7 +39,8 @@ export function Wizard() {
   const eventId = opened.id;
   const [d, setD] = useState<Draft>(opened.draft);
   const [errors, setErrors] = useState<string[]>([]);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const saveState = useSaveState();
+  const saveFailed = saveState === "error";
   const previewHref = `/creer/apercu?id=${eventId}`;
 
   const step = Math.min(Math.max(d.step, 1), STEPS.length);
@@ -43,7 +48,7 @@ export function Wizard() {
 
   function commit(next: Draft) {
     setD(next);
-    setSaveFailed(!saveEventDraft(eventId, next));
+    saveEventDraft(eventId, next);
   }
 
   const update = (patch: Partial<Draft>) => {
@@ -111,10 +116,12 @@ export function Wizard() {
             </span>
             <span className={saveFailed ? "text-danger" : ""}>
               {saveFailed
-                ? "Sauvegarde impossible (mémoire pleine ?)"
-                : opened.published
-                  ? "Page en ligne · modifications enregistrées"
-                  : "Enregistré automatiquement"}
+                ? "Sauvegarde impossible : vérifiez votre connexion"
+                : saveState === "saving"
+                  ? "Enregistrement…"
+                  : opened.published
+                    ? "Page en ligne · modifications enregistrées"
+                    : "Enregistré"}
             </span>
           </div>
           <div className="mt-2 flex gap-1" aria-hidden>
@@ -133,7 +140,7 @@ export function Wizard() {
 
       {/* Contenu de l'étape */}
       <main className="mx-auto w-full max-w-xl flex-1 px-5 pb-36 pt-8">
-        <Comp d={d} update={update} />
+        <Comp d={d} update={update} eventId={eventId} />
 
         {errors.length > 0 && (
           <ul className="mt-6 space-y-1 rounded-2xl bg-danger/5 p-4 text-sm text-danger ring-1 ring-danger/20" role="alert">
